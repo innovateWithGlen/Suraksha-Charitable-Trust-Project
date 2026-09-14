@@ -71,7 +71,7 @@ export const metadata: Metadata = {
       "Registered charitable trust under Indian Trust Act, 1882. Section 80G & 12A approved. CSR-1 registered NGO serving India through education, healthcare, and community development. Donate with tax benefits.",
     images: [
       {
-        url: "/icon-512x512.png",
+        url: "/icon-512x512-v2.png",
         width: 512,
         height: 512,
         alt: "Suraksha Charitable Trust - Registered NGO India",
@@ -84,7 +84,7 @@ export const metadata: Metadata = {
     title: "Suraksha Charitable Trust | Registered NGO India – Education & Healthcare",
     description:
       "Registered charitable trust under Indian Trust Act, 1882. Section 80G & 12A approved. CSR-1 registered. Donate with tax benefits.",
-    images: ["/icon-512x512.png"],
+    images: ["/icon-512x512-v2.png"],
   },
   robots: {
     index: true,
@@ -99,13 +99,13 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: "/icon-192x192.png", type: "image/png", sizes: "192x192" },
-      { url: "/icon-512x512.png", type: "image/png", sizes: "512x512" },
-      { url: "/favicon-96x96.png", type: "image/png", sizes: "96x96" },
-      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon-192x192-v2.png", type: "image/png", sizes: "192x192" },
+      { url: "/icon-512x512-v2.png", type: "image/png", sizes: "512x512" },
+      { url: "/favicon-96x96-v2.png", type: "image/png", sizes: "96x96" },
+      { url: "/favicon-v2.ico", sizes: "any" },
     ],
     apple: [
-      { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+      { url: "/apple-touch-icon-v2.png", sizes: "180x180", type: "image/png" },
     ],
   },
   manifest: "/site.webmanifest",

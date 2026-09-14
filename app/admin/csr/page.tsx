@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import useSWR, { mutate as globalMutate } from "swr";
-import { Save, XCircle, CheckCircle, Ban, ChevronDown, Trash2, Lightbulb } from "lucide-react";
+import { Save, XCircle, CheckCircle, Ban, ChevronDown, Trash2, Lightbulb, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -382,11 +382,23 @@ export default function AdminCSRPage() {
     ]);
   };
 
-  const updateSuggestionStatus = async (suggestionId: string, status: "approved" | "rejected" | "reviewed") => {
+  const updateSuggestionStatus = async (suggestionId: string, status: "approved" | "rejected" | "reviewed" | "pending") => {
     const response = await fetch("/api/csr-suggestions", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: suggestionId, status }),
+    });
+    if (!response.ok) return;
+    await mutateSuggestions();
+  };
+
+  const deleteSuggestion = async (suggestionId: string, projectName: string) => {
+    const confirmed = window.confirm(`Delete suggestion "${projectName}"? This cannot be undone.`);
+    if (!confirmed) return;
+    const response = await fetch("/api/csr-suggestions", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: suggestionId }),
     });
     if (!response.ok) return;
     await mutateSuggestions();
@@ -569,6 +581,7 @@ export default function AdminCSRPage() {
                   ? "bg-blue-100 text-blue-700 hover:bg-blue-100"
                   : "bg-yellow-100 text-yellow-700 hover:bg-yellow-100";
               const isPending = suggestion.status === "pending";
+              const isRejected = suggestion.status === "rejected";
               return (
                 <div key={suggestion._id} className="rounded-lg border border-border p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -612,6 +625,24 @@ export default function AdminCSRPage() {
                             onClick={() => updateSuggestionStatus(suggestion._id, "rejected")}
                           >
                             <Ban className="mr-1 size-3.5" />Reject
+                          </Button>
+                        </>
+                      ) : null}
+                      {isRejected ? (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => updateSuggestionStatus(suggestion._id, "pending")}
+                          >
+                            <Undo2 className="mr-1 size-3.5" />Undo Reject
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            onClick={() => deleteSuggestion(suggestion._id, suggestion.projectName)}
+                          >
+                            <Trash2 className="mr-1 size-3.5" />Delete
                           </Button>
                         </>
                       ) : null}

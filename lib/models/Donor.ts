@@ -5,6 +5,7 @@ export interface IDonor extends Document {
   email: string;
   phone: string;
   panNumber?: string; // encrypted
+  aadhaarName?: string; // name as per Aadhaar card
   idProofType?: "aadhaar" | "passport" | "voterId";
   idProofNumber?: string; // encrypted
   address?: string;
@@ -25,6 +26,7 @@ const DonorSchema = new Schema<IDonor>(
     email: { type: String, required: true, lowercase: true },
     phone: { type: String, required: true },
     panNumber: { type: String }, // stored encrypted
+    aadhaarName: { type: String }, // name as per Aadhaar card
     idProofType: { type: String, enum: ["aadhaar", "passport", "voterId"] },
     idProofNumber: { type: String }, // stored encrypted
     address: { type: String },

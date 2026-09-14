@@ -61,3 +61,47 @@ export async function GET(request: Request) {
     );
   }
 }
+
+// DELETE /api/certificates - Delete a certificate
+export async function DELETE(request: Request) {
+  try {
+    const session = await auth();
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    await dbConnect();
+
+    const { certificateId } = await request.json();
+    if (!certificateId) {
+      return NextResponse.json({ error: "Certificate ID is required" }, { status: 400 });
+    }
+
+    const certificate = await Certificate.findById(certificateId);
+    if (!certificate) {
+      return NextResponse.json({ error: "Certificate not found" }, { status: 404 });
+    }
+
+    // Reset donation receipt fields
+    await Donation.findByIdAndUpdate(certificate.donationId, {
+      $unset: {
+        receiptGenerated: "",
+        receiptSent: "",
+        receiptSentAt: "",
+        urnUsed: "",
+        receiptTimestamp: "",
+        certificateUrl: "",
+      },
+    });
+
+    await Certificate.findByIdAndDelete(certificateId);
+
+    return NextResponse.json({ success: true, message: "Certificate deleted" });
+  } catch (error) {
+    console.error("DELETE /api/certificates error:", error);
+    return NextResponse.json(
+      { error: "Failed to delete certificate" },
+      { status: 500 }
+    );
+  }
+}

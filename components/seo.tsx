@@ -9,8 +9,8 @@ export function OrganizationSchema({ page = "home" }: OrganizationSchemaProps) {
     name: "Suraksha Charitable Trust",
     alternateName: ["Suraksha Trust", "Suraksha Charitable Trust Sirsi", "Suraksha NGO"],
     url: "https://www.surakshatrustin.org",
-    logo: "https://www.surakshatrustin.org/icon-512x512.png",
-    image: "https://www.surakshatrustin.org/icon-512x512.png",
+    logo: "https://www.surakshatrustin.org/icon-512x512-v2.png",
+    image: "https://www.surakshatrustin.org/icon-512x512-v2.png",
     description:
       "Suraksha Charitable Trust (R) is a registered charitable trust under Indian Trust Act, 1882. Approved under Section 80G & 12A. CSR-1 registered NGO serving India through education, healthcare, relief to the poor, women empowerment, child welfare, and cultural development.",
     foundingDate: "2022-01-03",
@@ -248,8 +248,8 @@ export function LocalBusinessSchema() {
           name: "Suraksha Charitable Trust",
           alternateName: "Suraksha Trust",
           url: "https://www.surakshatrustin.org",
-          logo: "https://www.surakshatrustin.org/icon-512x512.png",
-          image: "https://www.surakshatrustin.org/icon-512x512.png",
+          logo: "https://www.surakshatrustin.org/icon-512x512-v2.png",
+          image: "https://www.surakshatrustin.org/icon-512x512-v2.png",
           description:
             "Suraksha Charitable Trust (R) is a registered charitable trust under Indian Trust Act, 1882. Approved under Section 80G & 12A. CSR-1 registered NGO serving India.",
           address: {

@@ -3,8 +3,7 @@ import { auth } from "@/lib/auth";
 import dbConnect from "@/lib/mongodb";
 import { Donation, Donor } from "@/lib/models";
 import { donationSchema, paginationSchema } from "@/lib/validations";
-import { encrypt } from "@/lib/encryption";
-import { isValidIdProofNumber, isValidPanNumber, normalizeIdProofNumber, normalizePanNumber } from "@/lib/identity-format";
+import { isValidPanNumber, normalizePanNumber } from "@/lib/identity-format";
 import crypto from "crypto";
 
 function normalizeIndianPhone(value?: string) {
@@ -139,47 +138,27 @@ export async function POST(request: Request) {
 
     const panNumber = normalizePanNumber(validated.panNumber) || "";
     const donorPhone = normalizeIndianPhone(validated.donorPhone);
-    const idProofType = validated.idProofType || undefined;
-    const idProofNumber =
-      idProofType === "aadhaar"
-        ? normalizeIdProofNumber("aadhaar", validated.idProofNumber) || ""
-        : idProofType
-          ? normalizeIdProofNumber(idProofType, validated.idProofNumber) || ""
-          : "";
 
     if (panNumber && !isValidPanNumber(panNumber)) {
       return NextResponse.json({ error: "Invalid PAN number format" }, { status: 400 });
-    }
-
-    if (idProofType && idProofNumber && !isValidIdProofNumber(idProofType, idProofNumber)) {
-      return NextResponse.json({ error: "Invalid alternate ID format" }, { status: 400 });
     }
 
     if (donorPhone && !/^\+91\d{10}$/.test(donorPhone)) {
       return NextResponse.json({ error: "Invalid phone number format" }, { status: 400 });
     }
 
-    // Upsert donor
-    const donor = await Donor.findOneAndUpdate(
-      { email: validated.donorEmail.toLowerCase() },
-      {
-        $set: {
-          name: validated.donorName,
-          phone: donorPhone,
-          ...(panNumber && { panNumber: encrypt(panNumber) }),
-          ...(idProofType && idProofNumber && {
-            idProofType,
-            idProofNumber: encrypt(idProofNumber),
-          }),
-        },
-        $setOnInsert: {
-          totalDonated: 0,
-          donationCount: 0,
-          status: "active",
-        },
-      },
-      { upsert: true, new: true }
-    );
+    // Find existing donor or create a minimal placeholder (details added on successful payment)
+    let donor = await Donor.findOne({ email: validated.donorEmail.toLowerCase() });
+    if (!donor) {
+      donor = await Donor.create({
+        name: validated.donorName,
+        email: validated.donorEmail.toLowerCase(),
+        phone: donorPhone,
+        totalDonated: 0,
+        donationCount: 0,
+        status: "inactive",
+      });
+    }
 
     // Generate transaction ID
     const transactionId = `SCT-${Date.now()}-${crypto
@@ -187,7 +166,7 @@ export async function POST(request: Request) {
       .toString("hex")
       .toUpperCase()}`;
 
-    // Create donation record
+    // Create donation record (store PAN and Aadhaar name for use on successful payment)
     const donationNotes = [
       validated.notes,
       validated.requires80G ? "80G certificate requested" : undefined,
@@ -200,6 +179,8 @@ export async function POST(request: Request) {
       donorName: validated.donorName,
       donorEmail: validated.donorEmail.toLowerCase(),
       donorPhone: donorPhone,
+      panNumber: panNumber || undefined,
+      aadhaarName: validated.aadhaarName || undefined,
       amount: validated.amount,
       method: validated.method,
       requires80G: validated.requires80G || false,

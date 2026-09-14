@@ -6,6 +6,7 @@ import { Donation, Donor } from "@/lib/models";
 import { sendDonationConfirmation } from "@/lib/email";
 import { generateReceiptForDonation } from "@/lib/services/certificate-service";
 import { getPaymentConfig, PaymentConfigError } from "@/lib/payment-config";
+import { encrypt } from "@/lib/encryption";
 
 // POST /api/payments/verify - Verify Razorpay payment and complete the donation.
 export async function POST(request: Request) {
@@ -143,11 +144,21 @@ export async function POST(request: Request) {
       });
     }
 
-    // Update donor stats
-    await Donor.findByIdAndUpdate(claimed.donorId, {
+    // Update donor: set details from donation, increment stats, mark as active
+    const updateOps: Record<string, unknown> = {
       $inc: { totalDonated: claimed.amount, donationCount: 1 },
       $set: { lastDonationDate: new Date(), status: "active" },
-    });
+    };
+
+    // Add PAN and Aadhaar name if available from the donation record
+    if (claimed.panNumber) {
+      (updateOps.$set as Record<string, unknown>).panNumber = encrypt(claimed.panNumber);
+    }
+    if (claimed.aadhaarName) {
+      (updateOps.$set as Record<string, unknown>).aadhaarName = claimed.aadhaarName;
+    }
+
+    await Donor.findByIdAndUpdate(claimed.donorId, updateOps);
 
     let receipt: {
       id: string;

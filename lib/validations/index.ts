@@ -79,9 +79,9 @@ export const donationSchema = z.object({
   donorPhone: z.string().min(10),
   panNumber: z
     .string()
-    .optional()
-    .or(z.literal(""))
-    .refine((value) => !value || isValidPanNumber(value), "Invalid PAN number"),
+    .min(10, "PAN number is required")
+    .refine((value) => isValidPanNumber(value), "Invalid PAN number format (e.g., ABCDE1234F)"),
+  aadhaarName: z.string().min(2, "Name as per Aadhaar card is required"),
   idProofType: idProofTypeSchema.optional().or(z.literal("")),
   idProofNumber: z.string().min(6, "ID number is too short").max(20, "ID number is too long").optional().or(z.literal("")),
   amount: z.number().min(100, "Minimum donation is ₹100"),
@@ -94,39 +94,6 @@ export const donationSchema = z.object({
       code: z.ZodIssueCode.custom,
       path: ["amount"],
       message: "Minimum donation is ₹5,000 when 80G certificate is requested",
-    });
-  }
-
-  const hasPan = !!data.panNumber;
-  const hasAltType = !!data.idProofType;
-  const hasAltNumber = !!data.idProofNumber;
-
-  if (hasAltType !== hasAltNumber) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["idProofNumber"],
-      message: "Provide both ID proof type and number",
-    });
-  }
-
-  if (data.idProofType && data.idProofNumber && !isValidIdProofNumber(data.idProofType, data.idProofNumber)) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["idProofNumber"],
-      message: "Invalid ID proof number format",
-    });
-  }
-
-  if (data.requires80G && !hasPan && !(hasAltType && hasAltNumber)) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["panNumber"],
-      message: "PAN is required for 80G filing, or provide Aadhaar/Passport/Voter ID",
-    });
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["idProofNumber"],
-      message: "If PAN is unavailable, provide Aadhaar/Passport/Voter ID",
     });
   }
 });

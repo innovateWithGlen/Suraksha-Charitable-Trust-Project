@@ -4,6 +4,7 @@ import useSWR from "swr";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { toast } from "sonner";
 
 const fetcher = (url: string) => fetch(url).then((r) => r.json());
 
@@ -26,6 +27,23 @@ export default function CSRRequestsPage() {
     });
 
     if (!response.ok) return;
+    mutate();
+  };
+
+  const deleteDonation = async (donation: any) => {
+    const confirmed = window.confirm(`Delete donation from "${donation.donorName}"? This cannot be undone.`);
+    if (!confirmed) return;
+
+    const response = await fetch(`/api/donations/${donation._id}`, {
+      method: "DELETE",
+    });
+
+    if (!response.ok) {
+      toast.error("Failed to delete donation");
+      return;
+    }
+
+    toast.success("Donation deleted");
     mutate();
   };
 
@@ -67,6 +85,13 @@ export default function CSRRequestsPage() {
                         Mark Issued
                       </Button>
                     ) : null}
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      onClick={() => deleteDonation(donation)}
+                    >
+                      Delete
+                    </Button>
                   </div>
                 </div>
               </div>

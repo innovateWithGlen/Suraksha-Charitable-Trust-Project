@@ -73,7 +73,7 @@ const styles = StyleSheet.create({
 });
 
 function Receipt80GDocument({ data }: { data: ReceiptPDFData }) {
-  const trusteeName = data.trusteeName || "Saver Monteiro";
+  const trusteeName = data.trusteeName || "Saver Salvador Monteiro";
   const signedAt = new Date().toISOString();
   const idLabelMap: Record<"aadhaar" | "passport" | "voterId", string> = {
     aadhaar: "Aadhaar",
@@ -156,7 +156,7 @@ function Receipt80GDocument({ data }: { data: ReceiptPDFData }) {
 }
 
 export async function generate80GReceiptPDFBuffer(data: ReceiptPDFData): Promise<Buffer> {
-  const trusteeName = process.env.TRUSTEE_SIGNATORY_NAME || "Saver Monteiro";
+  const trusteeName = process.env.TRUSTEE_SIGNATORY_NAME || "Saver Salvador Monteiro";
   const doc = <Receipt80GDocument data={{ ...data, trusteeName }} />;
 
   const pdfResult = await pdf(doc).toBuffer();

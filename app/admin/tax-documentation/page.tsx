@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import useSWR, { mutate } from "swr";
-import { Download, RefreshCw, Search, ChevronDown } from "lucide-react";
+import { Download, RefreshCw, Search, ChevronDown, Trash2 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -75,6 +75,25 @@ export default function TaxDocumentationPage() {
     }
 
     toast.success("Receipt email sent");
+    mutate(query);
+  };
+
+  const deleteCertificate = async (certificateId: string) => {
+    const confirmed = window.confirm("Delete this certificate? This cannot be undone.");
+    if (!confirmed) return;
+
+    const response = await fetch("/api/certificates", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ certificateId }),
+    });
+
+    if (!response.ok) {
+      toast.error("Failed to delete certificate");
+      return;
+    }
+
+    toast.success("Certificate deleted");
     mutate(query);
   };
 
@@ -198,6 +217,16 @@ export default function TaxDocumentationPage() {
                             }}
                           >
                             Manual Email
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={(event) => {
+                              event.preventDefault();
+                              void deleteCertificate(item._id);
+                            }}
+                            className="text-destructive focus:text-destructive"
+                          >
+                            <Trash2 className="size-3.5" />
+                            Delete
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>

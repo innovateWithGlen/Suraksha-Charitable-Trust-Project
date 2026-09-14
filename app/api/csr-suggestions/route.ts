@@ -120,3 +120,33 @@ export async function PUT(request: Request) {
     );
   }
 }
+
+// DELETE /api/csr-suggestions - Delete a suggestion (admin only)
+export async function DELETE(request: Request) {
+  try {
+    const session = await auth();
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    await dbConnect();
+
+    const { id } = await request.json();
+    if (!id) {
+      return NextResponse.json({ error: "ID is required" }, { status: 400 });
+    }
+
+    const suggestion = await CSRProjectSuggestion.findByIdAndDelete(id);
+    if (!suggestion) {
+      return NextResponse.json({ error: "Suggestion not found" }, { status: 404 });
+    }
+
+    return NextResponse.json({ success: true, message: "Suggestion deleted" });
+  } catch (error) {
+    console.error("DELETE /api/csr-suggestions error:", error);
+    return NextResponse.json(
+      { error: "Failed to delete suggestion" },
+      { status: 500 }
+    );
+  }
+}
