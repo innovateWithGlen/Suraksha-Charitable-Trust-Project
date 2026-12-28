@@ -1,9 +1,8 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
-import Script from "next/script"
 import {
   Heart,
   Shield,
@@ -64,6 +63,7 @@ export default function DonatePage() {
   const [amount, setAmount] = useState<number | null>(1000)
   const [customAmount, setCustomAmount] = useState("")
   const [requires80G, setRequires80G] = useState(false)
+  const [sameAsFullName, setSameAsFullName] = useState(false)
   const [donorInfo, setDonorInfo] = useState({
     name: "",
     email: "",
@@ -75,6 +75,15 @@ export default function DonatePage() {
   const [formError, setFormError] = useState("")
   const [txnId, setTxnId] = useState("")
   const [donationId, setDonationId] = useState("")
+
+  useEffect(() => {
+    if (typeof document === "undefined") return
+    if (document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]')) return
+    const s = document.createElement("script")
+    s.src = "https://checkout.razorpay.com/v1/checkout.js"
+    s.async = true
+    document.body.appendChild(s)
+  }, [])
 
   const selectedAmount = customAmount ? parseInt(customAmount) : amount
   const minimumAmount = requires80G ? 5000 : 100
@@ -96,6 +105,9 @@ export default function DonatePage() {
     if (checked && (!selectedAmount || selectedAmount < 5000)) {
       setAmount(5000)
       setCustomAmount("5000")
+    } else if (!checked) {
+      setAmount(2000)
+      setCustomAmount("")
     }
   }
 
@@ -107,10 +119,7 @@ export default function DonatePage() {
   const handlePayment = async () => {
     const normalizedPhone = normalizeIndianPhone(donorInfo.phone)
     const panNumber = normalizePanNumber(donorInfo.panNumber) || ""
-    const idProofType = donorInfo.idProofType
-    const idProofNumber = idProofType
-      ? normalizeIdProofNumber(idProofType, donorInfo.idProofNumber) || ""
-      : donorInfo.idProofNumber.trim()
+    const aadhaarName = donorInfo.idProofNumber.trim()
 
     if (!donorInfo.name || !donorInfo.email || !selectedAmount || selectedAmount < minimumAmount) return
 
@@ -119,24 +128,19 @@ export default function DonatePage() {
       return
     }
 
-    if (requires80G) {
-      const hasPan = !!panNumber
-      const hasAlternate = !!idProofType && !!idProofNumber
+    if (!panNumber) {
+      setFormError("PAN number is required")
+      return
+    }
 
-      if (hasPan && !isValidPanNumber(panNumber)) {
-        setFormError("Enter a valid PAN number (e.g., ABCDE1234F)")
-        return
-      }
+    if (!isValidPanNumber(panNumber)) {
+      setFormError("Enter a valid PAN number (e.g., ABCDE1234F)")
+      return
+    }
 
-      if (!hasPan && !hasAlternate) {
-        setFormError("For 80G filing, provide PAN or alternate ID (Aadhaar/Passport/Voter ID)")
-        return
-      }
-
-      if (hasAlternate && idProofType && !isValidIdProofNumber(idProofType, idProofNumber)) {
-        setFormError("Enter a valid alternate ID number")
-        return
-      }
+    if (!aadhaarName) {
+      setFormError("Name as per Aadhaar card is required")
+      return
     }
 
     setFormError("")
@@ -152,8 +156,7 @@ export default function DonatePage() {
           donorEmail: donorInfo.email,
           donorPhone: normalizedPhone,
           panNumber,
-          idProofType: idProofType || undefined,
-          idProofNumber: idProofNumber || undefined,
+          aadhaarName,
           amount: selectedAmount,
           requires80G,
           method: "other",
@@ -182,33 +185,13 @@ export default function DonatePage() {
       })
 
       if (!orderRes.ok) {
+        const err = await orderRes.json().catch(() => ({}))
+        setFormError(err?.error || "Unable to start the payment. Please try again.")
         setStep("failure")
         return
       }
 
       const orderData = await orderRes.json()
-
-      if (orderData.demoMode) {
-        const verifyRes = await fetch("/api/payments/verify", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            donationId: donationData.donation._id,
-            razorpay_order_id: orderData.orderId,
-            razorpay_payment_id: `demo_pay_${Date.now()}`,
-            razorpay_signature: "demo_signature",
-          }),
-        })
-
-        if (verifyRes.ok) {
-          const verifyData = await verifyRes.json()
-          setTxnId(verifyData?.donation?.transactionId || donationData.transactionId)
-          setStep("success")
-        } else {
-          setStep("failure")
-        }
-        return
-      }
 
       const options = {
         key: orderData.key,
@@ -241,6 +224,8 @@ export default function DonatePage() {
             setTxnId(response.razorpay_payment_id)
             setStep("success")
           } else {
+            const err = await verifyRes.json().catch(() => ({}))
+            setFormError(err?.error || "The payment could not be confirmed. Please try again.")
             setStep("failure")
           }
         },
@@ -272,6 +257,7 @@ export default function DonatePage() {
     setAmount(1000)
     setCustomAmount("")
     setRequires80G(false)
+    setSameAsFullName(false)
     setDonorInfo({ name: "", email: "", phone: "", panNumber: "", idProofType: "", idProofNumber: "" })
     setFormError("")
     setTxnId("")
@@ -400,9 +386,8 @@ export default function DonatePage() {
 
             <div className="w-full rounded-lg bg-red-100/50 p-4">
               <p className="text-sm text-red-700">
-                The payment could not be processed. Please check your payment
-                details and try again. If the issue persists, contact your bank
-                or our support team.
+                {formError ||
+                  "The payment could not be processed. Please check your payment details and try again. If the issue persists, contact your bank or our support team."}
               </p>
             </div>
 
@@ -479,9 +464,14 @@ export default function DonatePage() {
                   id="donor-name"
                   placeholder="Enter your full name"
                   value={donorInfo.name}
-                  onChange={(e) =>
-                    setDonorInfo({ ...donorInfo, name: e.target.value })
-                  }
+                  onChange={(e) => {
+                    const newName = e.target.value
+                    setDonorInfo({
+                      ...donorInfo,
+                      name: newName,
+                      idProofNumber: sameAsFullName ? newName : donorInfo.idProofNumber,
+                    })
+                  }}
                 />
               </div>
               <div className="flex flex-col gap-2">
@@ -518,96 +508,52 @@ export default function DonatePage() {
                 <p className="text-xs text-muted-foreground">Only 10 digits are allowed after +91</p>
               </div>
 
-              <label className="flex items-start gap-3 rounded-lg border border-border bg-muted/40 p-3 text-sm">
-                <input
-                  type="checkbox"
-                  checked={requires80G}
-                  onChange={(event) => handleRequires80GChange(event.target.checked)}
-                  className="mt-0.5"
-                />
-                <span className="text-muted-foreground">
-                  I require an 80G tax certificate (Minimum donation ₹5,000)
-                </span>
-              </label>
-
-              {requires80G ? (
-                <div className="rounded-lg border border-border bg-muted/30 p-3">
-                  <p className="mb-3 text-xs text-muted-foreground">
-                    For 80G filing, provide PAN. If PAN is unavailable, provide Aadhaar, Passport, or Voter ID.
-                  </p>
-
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="pan-number">PAN Number</Label>
-                    <Input
-                      id="pan-number"
-                      placeholder="ABCDE1234F"
-                      maxLength={10}
-                      value={donorInfo.panNumber}
-                      onChange={(e) => {
-                        setFormError("")
-                        setDonorInfo({ ...donorInfo, panNumber: e.target.value.toUpperCase() })
-                      }}
-                    />
-                    <p className="text-xs text-muted-foreground">Format: 5 letters, 4 digits, 1 letter (e.g., ABCDE1234F) • Max 10 characters</p>
-                  </div>
-
-                  <p className="my-3 text-center text-xs text-muted-foreground">OR</p>
-
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="flex flex-col gap-2">
-                      <Label>Alternate ID Type</Label>
-                      <Select
-                        value={donorInfo.idProofType || undefined}
-                        onValueChange={(value) => {
-                          setFormError("")
-                          setDonorInfo({ ...donorInfo, idProofType: value as IdProofType })
-                        }}
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder="Choose ID" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="aadhaar">Aadhaar</SelectItem>
-                          <SelectItem value="passport">Passport</SelectItem>
-                          <SelectItem value="voterId">Voter ID</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="flex flex-col gap-2">
-                      <Label htmlFor="id-proof-number">Alternate ID Number</Label>
-                      <Input
-                        id="id-proof-number"
-                        placeholder={donorInfo.idProofType === "aadhaar" ? "XXXX-XXXX-XXXX" : donorInfo.idProofType === "passport" ? "A1234567" : "ABC1234567"}
-                        maxLength={donorInfo.idProofType === "aadhaar" ? 14 : donorInfo.idProofType === "passport" ? 8 : 10}
-                        value={donorInfo.idProofNumber}
-                        onChange={(e) => {
-                          setFormError("")
-                          const value = e.target.value
-
-                          if (donorInfo.idProofType === "aadhaar") {
-                            setDonorInfo({ ...donorInfo, idProofNumber: formatAadhaarInput(value) })
-                            return
-                          }
-
-                          if (donorInfo.idProofType === "passport" || donorInfo.idProofType === "voterId") {
-                            setDonorInfo({
-                              ...donorInfo,
-                              idProofNumber: value.toUpperCase().replace(/\s+/g, ""),
-                            })
-                            return
-                          }
-
-                          setDonorInfo({ ...donorInfo, idProofNumber: value })
-                        }}
-                      />
-                      <p className="text-xs text-muted-foreground">
-                        {donorInfo.idProofType === "aadhaar" ? "Format: 12 digits with dashes (e.g., 2541-7890-1234) • Max 14 characters" : donorInfo.idProofType === "passport" ? "Format: 1 letter + 7 alphanumerics (e.g., A1234567) • Max 8 characters" : "Format: 3 letters + 7 digits (e.g., ABC1234567) • Max 10 characters"}
-                      </p>
-                    </div>
-                  </div>
+              <div className="rounded-lg border border-border bg-muted/30 p-3">
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="pan-number">PAN Number *</Label>
+                  <Input
+                    id="pan-number"
+                    placeholder="ABCDE1234F"
+                    maxLength={10}
+                    value={donorInfo.panNumber}
+                    onChange={(e) => {
+                      setFormError("")
+                      setDonorInfo({ ...donorInfo, panNumber: e.target.value.toUpperCase() })
+                    }}
+                  />
+                  <p className="text-xs text-muted-foreground">Format: 5 letters, 4 digits, 1 letter (e.g., ABCDE1234F)</p>
                 </div>
-              ) : null}
+
+                <div className="mt-3 flex flex-col gap-2">
+                  <Label htmlFor="aadhaar-name">Name as per Aadhaar Card *</Label>
+                  <Input
+                    id="aadhaar-name"
+                    placeholder="Enter name exactly as on Aadhaar card"
+                    value={donorInfo.idProofNumber}
+                    onChange={(e) => {
+                      setFormError("")
+                      setDonorInfo({ ...donorInfo, idProofNumber: e.target.value })
+                    }}
+                  />
+                  <p className="text-xs text-muted-foreground">Enter your full name exactly as it appears on your Aadhaar card</p>
+                </div>
+
+                <label className="mt-3 flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={sameAsFullName}
+                    onChange={(e) => {
+                      const checked = e.target.checked
+                      setSameAsFullName(checked)
+                      if (checked) {
+                        setDonorInfo({ ...donorInfo, idProofNumber: donorInfo.name })
+                      }
+                    }}
+                    className="size-4"
+                  />
+                  <span className="text-muted-foreground">Name is same as Full Name above</span>
+                </label>
+              </div>
 
               {formError ? (
                 <p className="text-xs font-medium text-destructive">{formError}</p>
@@ -627,7 +573,7 @@ export default function DonatePage() {
                 size="lg"
                 className="mt-2 bg-accent text-accent-foreground hover:bg-accent/90 font-semibold"
                 onClick={handlePayment}
-                disabled={!donorInfo.name || !donorInfo.email || (requires80G && !donorInfo.panNumber && !(donorInfo.idProofType && donorInfo.idProofNumber))}
+                disabled={!donorInfo.name || !donorInfo.email || !donorInfo.panNumber || !donorInfo.idProofNumber}
               >
                 <IndianRupee className="mr-1 size-4" />
                 Pay {"₹"} {selectedAmount?.toLocaleString("en-IN")}
@@ -642,7 +588,6 @@ export default function DonatePage() {
   // Amount selection step (default)
   return (
     <>
-      <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="afterInteractive" />
       {/* Hero banner */}
       <section className="relative bg-primary py-16 lg:py-20">
         <div className="mx-auto max-w-7xl px-6 text-center">
@@ -774,7 +719,7 @@ export default function DonatePage() {
                         Tax Deductible
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        80G tax benefit on all donations
+                        80G tax benefit on all eligible donations
                       </p>
                     </div>
                   </div>
@@ -796,7 +741,7 @@ export default function DonatePage() {
                 <CardContent className="pt-6">
                   <div className="flex items-center gap-3 mb-3">
                     <Image
-                      src="/images/logo.png"
+                      src="/images/logo.svg"
                       alt="Suraksha Charitable Trust"
                       width={40}
                       height={40}

@@ -228,8 +228,8 @@ export default function DonationsPage() {
               ) : (
                 donations.map((d: any) => {
                   const normalizedStatus = String(d.status || "").toLowerCase()
-                  const isFailedTransaction = normalizedStatus === "failed"
-                  const canManage80G = d.requires80G && !isFailedTransaction
+                  const isCompletedTransaction = normalizedStatus === "completed" || normalizedStatus === "success"
+                  const canManage80G = d.requires80G && isCompletedTransaction
 
                   return (
                   <TableRow key={d._id}>

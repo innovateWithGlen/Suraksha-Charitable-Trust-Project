@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
+import Razorpay from "razorpay";
 import dbConnect from "@/lib/mongodb";
 import { Donation, Donor } from "@/lib/models";
 import { sendDonationConfirmation } from "@/lib/email";
 import { generateReceiptForDonation } from "@/lib/services/certificate-service";
+import { getPaymentConfig, PaymentConfigError } from "@/lib/payment-config";
+import { encrypt } from "@/lib/encryption";
 
-// POST /api/payments/verify - Verify Razorpay payment
+// POST /api/payments/verify - Verify Razorpay payment and complete the donation.
 export async function POST(request: Request) {
   try {
     const {
@@ -15,86 +18,147 @@ export async function POST(request: Request) {
       donationId,
     } = await request.json();
 
-    if (!donationId) {
-      return NextResponse.json({ error: "Donation ID is required" }, { status: 400 });
+    if (!donationId || !razorpay_order_id) {
+      return NextResponse.json(
+        { error: "Donation ID and order ID are required" },
+        { status: 400 }
+      );
     }
 
-    const razorpaySecret = process.env.RAZORPAY_KEY_SECRET;
-    const isDemoMode = !razorpaySecret;
+    const config = await getPaymentConfig();
 
-    if (razorpaySecret) {
+    await dbConnect();
+
+    const donation = await Donation.findById(donationId);
+    if (!donation) {
+      return NextResponse.json({ error: "Donation not found" }, { status: 404 });
+    }
+
+    // Binding: the Razorpay order must have been created for this donation.
+    if (!donation.razorpayOrderId || donation.razorpayOrderId !== razorpay_order_id) {
+      return NextResponse.json(
+        { error: "Payment order does not match this donation" },
+        { status: 400 }
+      );
+    }
+
+    // Already fully processed -> idempotent success, no side effects repeated.
+    if (
+      donation.status === "completed" ||
+      donation.status === "success"
+    ) {
+      return NextResponse.json({
+        success: true,
+        alreadyProcessed: true,
+        donation,
+        receipt: donation.certificateUrl
+          ? { id: String(donation._id), url: donation.certificateUrl }
+          : null,
+      });
+    }
+
+    const razorpay = new Razorpay({
+      key_id: config.keyId,
+      key_secret: config.keySecret,
+    });
+
+    let paymentMethod = "upi";
+
+    try {
+      // Signature must be present and valid.
+      if (!razorpay_payment_id || !razorpay_signature) {
+        return NextResponse.json(
+          { error: "Payment ID and signature are required" },
+          { status: 400 }
+        );
+      }
+
       const body = `${razorpay_order_id}|${razorpay_payment_id}`;
       const expectedSignature = crypto
-        .createHmac("sha256", razorpaySecret)
+        .createHmac("sha256", config.keySecret)
         .update(body)
         .digest("hex");
 
-      const isValid = expectedSignature === razorpay_signature;
-
-      if (!isValid) {
+      if (expectedSignature !== razorpay_signature) {
         return NextResponse.json(
           { error: "Invalid payment signature" },
           { status: 400 }
         );
       }
-    }
 
-    await dbConnect();
-
-    const resolvedTxnId = razorpay_payment_id || `demo_pay_${Date.now()}`;
-
-    if (isDemoMode) {
-      const settledCount = await Donation.countDocuments({
-        status: { $in: ["completed", "success", "failed"] },
-      });
-      const shouldFailThisAttempt = (settledCount + 1) % 5 === 0;
-
-      if (shouldFailThisAttempt) {
-        await Donation.findByIdAndUpdate(donationId, {
-          $set: {
-            status: "failed",
-            transactionId: resolvedTxnId,
-            razorpayPaymentId: razorpay_payment_id || undefined,
-            razorpaySignature: razorpay_signature || undefined,
-            method: "other",
-            notes: "Demo rule: every 5th transaction fails",
-          },
-        });
-
+      // Server-side truth: order must be settled as paid with the right amount,
+      // and the payment must belong to this order.
+      const [paidOrder, payment] = await Promise.all([
+        razorpay.orders.fetch(razorpay_order_id),
+        razorpay.payments.fetch(razorpay_payment_id),
+      ]);
+      if (paidOrder?.amount !== donation.amount * 100) {
         return NextResponse.json(
-          { error: "Demo failure: every 5th transaction is marked as failed" },
-          { status: 402 }
+          { error: "Payment amount does not match the donation" },
+          { status: 400 }
         );
       }
-    }
-
-    // Update donation status
-    const donation = await Donation.findByIdAndUpdate(
-      donationId,
-      {
-        $set: {
-          status: "completed",
-          transactionId: resolvedTxnId,
-          razorpayPaymentId: razorpay_payment_id || undefined,
-          razorpaySignature: razorpay_signature || undefined,
-          method: razorpay_payment_id ? "upi" : "other",
-        },
-      },
-      { new: true }
-    );
-
-    if (!donation) {
+      if (paidOrder?.status !== "paid") {
+        return NextResponse.json(
+          { error: "Payment has not been completed" },
+          { status: 400 }
+        );
+      }
+      if (payment?.order_id !== razorpay_order_id) {
+        return NextResponse.json(
+          { error: "Payment does not match this order" },
+          { status: 400 }
+        );
+      }
+      paymentMethod = typeof payment?.method === "string" ? payment.method : "upi";
+    } catch (orderError) {
+      console.error("Failed to verify Razorpay payment:", orderError);
       return NextResponse.json(
-        { error: "Donation not found" },
-        { status: 404 }
+        { error: "Could not confirm payment status" },
+        { status: 400 }
       );
     }
 
-    // Update donor stats
-    await Donor.findByIdAndUpdate(donation.donorId, {
-      $inc: { totalDonated: donation.amount, donationCount: 1 },
+    // Atomic claim: only transition from pending/failed, so a payment is
+    // processed exactly once (no double email / stats / 80G aggregation).
+    const claimed = await Donation.findOneAndUpdate(
+      { _id: donation._id, status: { $in: ["pending", "failed"] } },
+      {
+        $set: {
+          status: "completed",
+          transactionId: razorpay_payment_id,
+          razorpayPaymentId: razorpay_payment_id,
+          razorpaySignature: razorpay_signature,
+          method: paymentMethod,
+        },
+      },
+      { returnDocument: "after" }
+    );
+
+    if (!claimed) {
+      const current = await Donation.findById(donationId);
+      return NextResponse.json({
+        success: true,
+        alreadyProcessed: true,
+        donation: current,
+      });
+    }
+
+    // Update donor: set details from donation, increment stats, mark as active
+    const updateOps: Record<string, unknown> = {
+      $inc: { totalDonated: claimed.amount, donationCount: 1 },
       $set: { lastDonationDate: new Date(), status: "active" },
-    });
+    };
+
+    // Add PAN and Aadhaar name if available from the donation record
+    if (claimed.panNumber) {
+      (updateOps.$set as Record<string, unknown>).panNumber = encrypt(claimed.panNumber);
+    }
+    if (claimed.aadhaarName) {
+      (updateOps.$set as Record<string, unknown>).aadhaarName = claimed.aadhaarName;
+    }
+
+    await Donor.findByIdAndUpdate(claimed.donorId, updateOps);
 
     let receipt: {
       id: string;
@@ -103,9 +167,9 @@ export async function POST(request: Request) {
       sent: boolean;
     } | null = null;
 
-    if (donation.requires80G) {
+    if (claimed.requires80G) {
       try {
-        const generated = await generateReceiptForDonation(String(donation._id), {
+        const generated = await generateReceiptForDonation(String(claimed._id), {
           resendEmail: true,
           forceRegenerate: false,
         });
@@ -122,13 +186,13 @@ export async function POST(request: Request) {
 
     // Send confirmation email (non-blocking)
     sendDonationConfirmation(
-      { name: donation.donorName, email: donation.donorEmail },
+      { name: claimed.donorName, email: claimed.donorEmail },
       {
-        transactionId: donation.transactionId,
-        amount: donation.amount,
-        method: donation.method,
-        createdAt: donation.createdAt,
-        requires80G: donation.requires80G,
+        transactionId: claimed.transactionId,
+        amount: claimed.amount,
+        method: claimed.method,
+        createdAt: claimed.createdAt,
+        requires80G: claimed.requires80G,
       }
     ).catch((err) =>
       console.error("Failed to send donation confirmation email:", err)
@@ -136,10 +200,13 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
-      donation,
+      donation: claimed,
       receipt,
     });
   } catch (error) {
+    if (error instanceof PaymentConfigError) {
+      return NextResponse.json({ error: error.message }, { status: 503 });
+    }
     console.error("Payment verification error:", error);
     return NextResponse.json(
       { error: "Payment verification failed" },

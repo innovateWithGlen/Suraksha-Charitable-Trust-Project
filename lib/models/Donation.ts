@@ -5,6 +5,8 @@ export interface IDonation extends Document {
   donorName: string;
   donorEmail: string;
   donorPhone: string;
+  panNumber?: string;
+  aadhaarName?: string;
   amount: number;
   method: "upi" | "card" | "netbanking" | "wallet" | "other";
   requires80G: boolean;
@@ -32,6 +34,8 @@ const DonationSchema = new Schema<IDonation>(
     donorName: { type: String, required: true },
     donorEmail: { type: String, required: true },
     donorPhone: { type: String },
+    panNumber: { type: String },
+    aadhaarName: { type: String },
     amount: { type: Number, required: true, min: 100 },
     method: {
       type: String,

@@ -19,20 +19,20 @@ const fallbackContactDetails = [
   {
     icon: Phone,
     title: "Phone",
-    value: "+91 99999-00000",
-    href: "tel:+919999900000",
+    value: "+91 7892351129",
+    href: "tel:+917892351129",
   },
   {
     icon: Mail,
     title: "Email",
-    value: "SurakshaCharitableTrust@gmail.com",
-    href: "mailto:SurakshaCharitableTrust@gmail.com",
+    value: "savermonteiro@gmail.com",
+    href: "mailto:savermonteiro@gmail.com",
   },
   {
     icon: MapPin,
     title: "Address",
-    value: "Suraksha Charitable Trust, India",
-    href: null,
+    value: "Suraksha Charitable Trust, 1st Cross Marikamba Nagar, Sirsi, Karnataka, India",
+    href: "https://maps.app.goo.gl/VfUQKuPBkNZMh7Kh7",
   },
   {
     icon: Clock,
@@ -81,7 +81,7 @@ const fallbackFaqs = [
   {
     question: "How do I get a receipt for my donation?",
     answer:
-      "A donation receipt is automatically sent to your registered email address within 24 hours of a successful transaction. If you do not receive it, please contact us at SurakshaCharitableTrust@gmail.com.",
+      "A donation receipt is automatically sent to your registered email address within 24 hours of a successful transaction. If you do not receive it, please contact us at savermonteiro@gmail.com.",
   },
 ]
 
@@ -151,9 +151,9 @@ export default function ContactPage() {
         const data = await response.json()
         const settings = data.settings || {}
 
-        const phone = settings.orgPhone || "+91 99999-00000"
-        const email = settings.orgEmail || "SurakshaCharitableTrust@gmail.com"
-        const address = settings.orgAddress || "Suraksha Charitable Trust, India"
+        const phone = settings.orgPhone || "+91 7892351129"
+        const email = settings.orgEmail || "savermonteiro@gmail.com"
+        const address = settings.orgAddress || "Suraksha Charitable Trust, 1st Cross Marikamba Nagar, Sirsi, Karnataka, India"
         const workingHours = settings.workingHours || "Mon - Sat: 9:00 AM - 6:00 PM"
         const sanitizedPhone = String(phone).replace(/[^\d+]/g, "")
 
@@ -176,7 +176,7 @@ export default function ContactPage() {
             icon: MapPin,
             title: "Address",
             value: address,
-            href: null,
+            href: "https://maps.app.goo.gl/VfUQKuPBkNZMh7Kh7",
           },
           {
             icon: Clock,
@@ -223,6 +223,8 @@ export default function ContactPage() {
       <section className="relative flex items-center overflow-hidden bg-primary py-20 lg:py-28">
         <div className="absolute inset-0">
           <img
+            srcSet="https://images.unsplash.com/photo-1521737711867-e3b97375f902?w=640&q=75 640w, https://images.unsplash.com/photo-1521737711867-e3b97375f902?w=1200&q=75 1200w, https://images.unsplash.com/photo-1521737711867-e3b97375f902?w=1920&q=75 1920w"
+            sizes="100vw"
             src="https://images.unsplash.com/photo-1521737711867-e3b97375f902?w=1920&q=80"
             alt=""
             className="size-full object-cover opacity-20"
@@ -265,9 +267,9 @@ export default function ContactPage() {
               <div className="flex flex-col gap-4">
                 <WhatsAppConnect
                   className="justify-center"
-                  number="919353678546"
+                  number="917892351129"
                   label="WhatsApp Us"
-                  message="Hi Glen Monteiro, I have an inquiry from the Suraksha website contact page."
+                  message="Hi Saver Monteiro, I have an inquiry from the Suraksha website contact page."
                 />
                 {contactDetails.map((detail) => {
                   const Icon = detail.icon
@@ -297,6 +299,8 @@ export default function ContactPage() {
                       <a
                         key={detail.title}
                         href={detail.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
                         className="block"
                       >
                         {content}

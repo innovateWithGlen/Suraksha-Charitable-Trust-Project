@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import useSWR, { mutate } from "swr";
-import { Download, RefreshCw, Search, ChevronDown } from "lucide-react";
+import { Download, RefreshCw, Search, ChevronDown, Trash2 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -78,13 +78,32 @@ export default function TaxDocumentationPage() {
     mutate(query);
   };
 
+  const deleteCertificate = async (certificateId: string) => {
+    const confirmed = window.confirm("Delete this certificate? This cannot be undone.");
+    if (!confirmed) return;
+
+    const response = await fetch("/api/certificates", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ certificateId }),
+    });
+
+    if (!response.ok) {
+      toast.error("Failed to delete certificate");
+      return;
+    }
+
+    toast.success("Certificate deleted");
+    mutate(query);
+  };
+
   const openManualEmail = (item: any) => {
     const receiptUrl = resolveReceiptDownloadUrl(item.pdfUrl);
     const subject = `80G Receipt ${item.certificateNumber} | Suraksha Charitable Trust`;
     const body =
       `Dear ${item.donorName},\n\nPlease find your 80G receipt below:\n${receiptUrl}\n\nRegards,\nSuraksha Charitable Trust`
     ;
-    const gmailCompose = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent("glenmonteiro47@gmail.com")}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    const gmailCompose = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent("savermonteiro@gmail.com")}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     window.open(gmailCompose, "_blank", "noopener,noreferrer");
   };
 
@@ -198,6 +217,16 @@ export default function TaxDocumentationPage() {
                             }}
                           >
                             Manual Email
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={(event) => {
+                              event.preventDefault();
+                              void deleteCertificate(item._id);
+                            }}
+                            className="text-destructive focus:text-destructive"
+                          >
+                            <Trash2 className="size-3.5" />
+                            Delete
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>

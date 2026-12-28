@@ -79,9 +79,9 @@ export const donationSchema = z.object({
   donorPhone: z.string().min(10),
   panNumber: z
     .string()
-    .optional()
-    .or(z.literal(""))
-    .refine((value) => !value || isValidPanNumber(value), "Invalid PAN number"),
+    .min(10, "PAN number is required")
+    .refine((value) => isValidPanNumber(value), "Invalid PAN number format (e.g., ABCDE1234F)"),
+  aadhaarName: z.string().min(2, "Name as per Aadhaar card is required"),
   idProofType: idProofTypeSchema.optional().or(z.literal("")),
   idProofNumber: z.string().min(6, "ID number is too short").max(20, "ID number is too long").optional().or(z.literal("")),
   amount: z.number().min(100, "Minimum donation is ₹100"),
@@ -94,39 +94,6 @@ export const donationSchema = z.object({
       code: z.ZodIssueCode.custom,
       path: ["amount"],
       message: "Minimum donation is ₹5,000 when 80G certificate is requested",
-    });
-  }
-
-  const hasPan = !!data.panNumber;
-  const hasAltType = !!data.idProofType;
-  const hasAltNumber = !!data.idProofNumber;
-
-  if (hasAltType !== hasAltNumber) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["idProofNumber"],
-      message: "Provide both ID proof type and number",
-    });
-  }
-
-  if (data.idProofType && data.idProofNumber && !isValidIdProofNumber(data.idProofType, data.idProofNumber)) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["idProofNumber"],
-      message: "Invalid ID proof number format",
-    });
-  }
-
-  if (data.requires80G && !hasPan && !(hasAltType && hasAltNumber)) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["panNumber"],
-      message: "PAN is required for 80G filing, or provide Aadhaar/Passport/Voter ID",
-    });
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["idProofNumber"],
-      message: "If PAN is unavailable, provide Aadhaar/Passport/Voter ID",
     });
   }
 });
@@ -152,12 +119,24 @@ export const contentSchema = z.object({
 export const contentUpdateSchema = contentSchema.partial();
 
 // Gallery schemas
-export const galleryEventSchema = z.object({
+const galleryCategoryEnum = z.enum([
+  "education",
+  "healthcare",
+  "environment",
+  "community",
+  "events",
+  "co-curricular",
+  "extracurricular",
+  "other",
+]);
+
+const galleryEventBaseSchema = z.object({
   title: z.string().min(1, "Title is required"),
-  category: z.enum(["education", "healthcare", "environment", "community", "events", "other"]),
+  category: galleryCategoryEnum,
+  customCategory: z.string().trim().max(60, "Custom category is too long").optional().or(z.literal("")),
   date: z.string().or(z.date()),
   location: z.string().min(1, "Location is required"),
-  description: z.string().optional(),
+  description: z.string().trim().max(2000, "Description is too long").optional().or(z.literal("")),
   images: z
     .array(
       z.object({
@@ -169,7 +148,22 @@ export const galleryEventSchema = z.object({
   isActive: z.boolean().default(true),
 });
 
-export const galleryEventUpdateSchema = galleryEventSchema.partial();
+function requireCustomCategoryForOther(
+  data: { category?: string; customCategory?: string },
+  ctx: z.RefinementCtx
+) {
+  if (data.category === "other" && !data.customCategory?.trim()) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["customCategory"],
+      message: "Custom category is required when category is Other",
+    });
+  }
+}
+
+export const galleryEventSchema = galleryEventBaseSchema.superRefine(requireCustomCategoryForOther);
+
+export const galleryEventUpdateSchema = galleryEventBaseSchema.partial().superRefine(requireCustomCategoryForOther);
 
 // Contact schemas
 export const contactSchema = z.object({
@@ -242,6 +236,18 @@ export const csrExpenseSchema = z.object({
   details: z.string().min(3, "Expense details are required"),
   date: z.coerce.date(),
   billDocumentUrl: z.string().url().optional().or(z.literal("")),
+});
+
+export const csrSuggestionSchema = z.object({
+  projectName: z.string().min(3, "Project name is required"),
+  category: z.string().min(1, "Category is required"),
+  description: z.string().min(20, "Please provide a detailed description (min 20 characters)"),
+  location: z.string().optional(),
+  estimatedBudget: z.number().min(0).optional(),
+  contactName: z.string().min(2, "Contact name is required"),
+  contactEmail: z.string().email("Invalid email address"),
+  contactPhone: z.string().optional(),
+  companyName: z.string().min(1, "Company name is required"),
 });
 
 // Certificate schemas
